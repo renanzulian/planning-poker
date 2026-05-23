@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Planning Poker</title>
+<style>
+/* ─── TOKENS ─────────────────────────────────────────────────────── */
+:root {
+  --bg:          #F5F0EB;
+  --bg-2:        #EDE6DC;
+  --bg-3:        #E3DAD0;
+  --surface:     #FDFAF7;
+  --surface-2:   #F7F2EC;
+  --border:      #DDD6CA;
+  --border-2:    #C9C0B4;
+
+  --text-1:      #1A1410;
+  --text-2:      #4A3F35;
+  --text-3:      #7A6E65;
+  --text-4:      #A89E96;
+
+  --accent:      #D97757;   /* Claude coral/terracotta */
+  --accent-h:    #C4633F;
+  --accent-s:    #F0956E;
+  --accent-bg:   #FDF0EB;
+  --accent-dim:  rgba(217,119,87,0.12);
+
+  --green:       #3D8B6E;
+  --green-bg:    #EAF6F0;
+  --amber:       #B87D2E;
+  --amber-bg:    #FDF5E6;
+
+  --radius-sm:   8px;
+  --radius-md:   12px;
+  --radius-lg:   18px;
+  --radius-xl:   24px;
+
+  --shadow-sm:   0 1px 3px rgba(80,50,30,.06), 0 1px 2px rgba(80,50,30,.04);
+  --shadow-md:   0 4px 12px rgba(80,50,30,.08), 0 2px 4px rgba(80,50,30,.05);
+  --shadow-lg:   0 12px 32px rgba(80,50,30,.12), 0 4px 8px rgba(80,50,30,.06);
+
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* ─── RESET ──────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font); background: var(--bg); color: var(--text-1); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+button { font-family: var(--font); cursor: pointer; }
+
+/* ═══════════════════════════════════════════════════════════════════
+   LOBBY
+═══════════════════════════════════════════════════════════════════ */
+#screen-lobby { min-height: 100vh; display: none; flex-direction: column; }
+#screen-lobby.active { display: flex; }
+
+.lobby-nav {
+  display: flex; align-items: center; gap: 10px;
+  padding: 18px 32px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.logo-mark {
+  width: 32px; height: 32px; border-radius: 9px;
+  background: var(--accent); display: flex; align-items: center; justify-content: center;
+  font-size: 16px; flex-shrink: 0;
+}
+.logo-text { font-size: 15px; font-weight: 700; color: var(--text-1); letter-spacing: -.02em; }
+
+.lobby-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; gap: 40px; }
+
+.lobby-hero { text-align: center; max-width: 460px; }
+.lobby-hero h1 {
+  font-size: 38px; font-weight: 800; letter-spacing: -.04em; line-height: 1.1;
+  color: var(--text-1); margin-bottom: 12px;
+}
+.lobby-hero h1 em { font-style: normal; color: var(--accent); }
+.lobby-hero p { font-size: 15px; color: var(--text-3); line-height: 1.6; }
+
+/* DECK PICKER */
+.deck-picker { width: 100%; max-width: 560px; }
+.section-label {
+  font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--text-4); margin-bottom: 10px;
+}
+.deck-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.deck-chip {
+  padding: 7px 14px; border-radius: 999px;
+  border: 1.5px solid var(--border); background: var(--surface);
+  cursor: pointer; transition: all .15s;
+  display: flex; flex-direction: column; align-items: center;
+}
+.deck-chip:hover { border-color: var(--accent-s); background: var(--accent-bg); }
+.deck-chip.active { border-color: var(--accent); background: var(--accent-bg); }
+.deck-chip-name { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.deck-chip.active .deck-chip-name { color: var(--accent); }
+.deck-chip-desc { font-size: 10px; color: var(--text-4); margin-top: 1px; }
+
+/* JOIN/CREATE CARDS */
+.lobby-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 560px; }
+.lcard {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 24px;
+  box-shadow: var(--shadow-sm);
+  display: flex; flex-direction: column; gap: 0;
+}
+.lcard-header { margin-bottom: 16px; }
+.lcard-title { font-size: 15px; font-weight: 700; color: var(--text-1); margin-bottom: 4px; }
+.lcard-desc { font-size: 12px; color: var(--text-3); line-height: 1.5; }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.field label { font-size: 11px; font-weight: 600; color: var(--text-3); letter-spacing: .04em; text-transform: uppercase; }
+.field input {
+  width: 100%; padding: 9px 12px;
+  background: var(--bg-2); border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm); font-size: 14px; color: var(--text-1);
+  outline: none; transition: border-color .15s, background .15s;
+  font-family: var(--font);
+}
+.field input:focus { border-color: var(--accent); background: var(--surface); }
+.field input::placeholder { color: var(--text-4); }
+
+.btn-primary {
+  width: 100%; padding: 10px 16px; margin-top: 6px;
+  background: var(--accent); color: #fff;
+  border: none; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 600; letter-spacing: -.01em;
+  transition: background .15s, transform .1s;
+}
+.btn-primary:hover { background: var(--accent-h); }
+.btn-primary:active { transform: scale(.98); }
+
+.btn-secondary {
+  width: 100%; padding: 10px 16px; margin-top: 6px;
+  background: transparent; color: var(--text-2);
+  border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 600;
+  transition: border-color .15s, color .15s;
+}
+.btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ═══════════════════════════════════════════════════════════════════
+   ROOM
+═══════════════════════════════════════════════════════════════════ */
+#screen-room { min-height: 100vh; display: none; flex-direction: column; }
+#screen-room.active { display: flex; }
+
+.room-nav {
+  display: flex; align-items: center; gap: 12px;
+  padding: 14px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.room-nav .logo-mark { width: 28px; height: 28px; border-radius: 8px; font-size: 14px; }
+.room-nav .logo-text { font-size: 14px; }
+.nav-sep { width: 1px; height: 18px; background: var(--border); }
+.nav-room-name { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.nav-code-pill {
+  margin-left: auto;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px 12px;
+  font-size: 12px; font-weight: 700; color: var(--text-3); letter-spacing: .08em;
+}
+.nav-deck-pill {
+  background: var(--accent-dim); border: 1px solid rgba(217,119,87,.25);
+  border-radius: 999px; padding: 4px 12px;
+  font-size: 11px; font-weight: 600; color: var(--accent);
+}
+
+.room-body { flex: 1; display: grid; grid-template-columns: 1fr 256px; gap: 0; overflow: hidden; }
+
+/* ── MAIN PANEL ── */
+.room-main { padding: 24px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; border-right: 1px solid var(--border); }
+
+/* Status bar */
+.status-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 12px 16px;
+  box-shadow: var(--shadow-sm);
+}
+.status-left { display: flex; align-items: center; gap: 10px; }
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--amber); box-shadow: 0 0 0 3px var(--amber-bg);
+  flex-shrink: 0;
+}
+.status-dot.ready { background: var(--green); box-shadow: 0 0 0 3px var(--green-bg); }
+.status-text { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.status-sub { font-size: 11px; color: var(--text-4); margin-top: 1px; }
+.action-row { display: flex; gap: 8px; }
+.btn-reset {
+  padding: 7px 14px; border-radius: var(--radius-sm);
+  background: var(--bg-2); border: 1px solid var(--border);
+  font-size: 12px; font-weight: 600; color: var(--text-3);
+  transition: all .15s;
+}
+.btn-reset:hover { border-color: var(--border-2); color: var(--text-2); }
+.btn-reveal {
+  padding: 7px 16px; border-radius: var(--radius-sm);
+  background: var(--accent); border: none;
+  font-size: 12px; font-weight: 600; color: #fff;
+  transition: background .15s;
+}
+.btn-reveal:hover { background: var(--accent-h); }
+.btn-reveal:disabled { background: var(--border); color: var(--text-4); cursor: default; }
+
+/* Board */
+.board {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 20px;
+  box-shadow: var(--shadow-sm);
+}
+.board-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-4); margin-bottom: 16px; }
+
+.participants-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
+
+.p-card {
+  background: var(--bg-2); border: 1.5px solid var(--border);
+  border-radius: var(--radius-md); padding: 14px 10px;
+  text-align: center; transition: border-color .2s;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.p-card.has-vote { border-color: var(--border-2); }
+.p-card.revealed  { border-color: var(--accent); background: var(--accent-bg); }
+
+.p-avatar {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; flex-shrink: 0;
+}
+.p-name { font-size: 11px; font-weight: 600; color: var(--text-3); line-height: 1.3; }
+.p-name .you-badge { display: block; font-size: 10px; font-weight: 500; color: var(--text-4); }
+
+.vote-chip {
+  width: 38px; height: 52px; border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800;
+}
+.vote-chip.waiting { background: var(--bg); border: 2px dashed var(--border); color: var(--border-2); }
+.vote-chip.hidden  { background: var(--accent); border: none; color: #fff; font-size: 12px; }
+.vote-chip.shown   { background: var(--text-1); color: #fff; }
+.vote-chip.spectator { background: var(--bg); border: 2px solid var(--border); color: var(--text-4); font-size: 11px; }
+
+/* Stats */
+.stats-panel {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); padding: 20px;
+  box-shadow: var(--shadow-sm); animation: fadeUp .25s ease;
+}
+@keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+.stats-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-4); margin-bottom: 16px; }
+.stats-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+.stat-item { text-align: center; }
+.stat-val { font-size: 26px; font-weight: 800; color: var(--accent); letter-spacing: -.03em; line-height: 1; }
+.stat-lbl { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-4); margin-top: 4px; }
+.stats-divider { width: 1px; background: var(--border); }
+
+/* ── SIDEBAR ── */
+.room-sidebar { padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; background: var(--surface); }
+
+.sidebar-section { display: flex; flex-direction: column; gap: 10px; }
+.sidebar-heading { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-4); }
+
+/* Vote cards */
+.vote-panel {
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 14px;
+}
+.cards-grid { display: grid; gap: 6px; }
+.pcard {
+  aspect-ratio: 2/3; border-radius: 8px;
+  border: 1.5px solid var(--border); background: var(--surface);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800; color: var(--text-3);
+  cursor: pointer; transition: all .12s; user-select: none;
+}
+.pcard:hover { border-color: var(--accent-s); color: var(--accent); transform: translateY(-2px); background: var(--accent-bg); }
+.pcard.selected {
+  border-color: var(--accent); background: var(--accent); color: #fff;
+  transform: translateY(-3px); box-shadow: 0 6px 18px rgba(217,119,87,.35);
+}
+.pcard:disabled, .vote-panel.spectating .pcard { pointer-events: none; }
+.vote-panel.spectating { opacity: .5; }
+.spectating-banner {
+  display: none; margin-top: 8px; padding: 8px 10px;
+  background: var(--bg-3); border-radius: var(--radius-sm);
+  font-size: 11px; color: var(--text-3); text-align: center;
+}
+.vote-panel.spectating + .spectating-banner,
+.spectating-banner.visible { display: block; }
+
+/* Share button in nav */
+.nav-share-btn {
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 8px;
+  background: transparent; border: 1.5px solid var(--border);
+  color: var(--text-3); cursor: pointer;
+  transition: all .15s; flex-shrink: 0;
+}
+.nav-share-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.nav-share-btn svg { width: 14px; height: 14px; display: block; }
+
+/* Invite modal overrides */
+.modal.invite-modal { max-width: 320px; padding: 28px 24px; text-align: left; }
+.invite-modal h2 { font-size: 16px; font-weight: 700; color: var(--text-1); margin-bottom: 2px; }
+.invite-modal .modal-sub { font-size: 12px; color: var(--text-3); margin-bottom: 20px; }
+.invite-modal .qr-wrap { display: flex; justify-content: center; margin-bottom: 16px; }
+.invite-modal canvas { display: block; }
+.invite-link-row {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg-2); border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm); padding: 9px 12px; margin-bottom: 12px;
+}
+.invite-link-text {
+  flex: 1; font-size: 11px; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: 'SF Mono', 'Menlo', monospace;
+}
+.btn-copy-link {
+  flex-shrink: 0; padding: 6px 12px; border-radius: var(--radius-sm);
+  background: var(--accent); border: none;
+  font-size: 11px; font-weight: 700; color: #fff;
+  cursor: pointer; transition: background .15s; white-space: nowrap;
+}
+.btn-copy-link:hover { background: var(--accent-h); }
+.btn-copy-link.success { background: var(--green); }
+.invite-modal .btn-modal-close { margin-top: 4px; }
+
+/* Members list */
+.members-list { display: flex; flex-direction: column; gap: 2px; }
+.member-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; border-radius: var(--radius-sm);
+  background: var(--bg-2); border: 1px solid transparent;
+}
+.member-row.me { border-color: var(--border); background: var(--surface); }
+.m-emoji { font-size: 16px; flex-shrink: 0; }
+.m-info { flex: 1; min-width: 0; }
+.m-name { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-badge { font-size: 10px; color: var(--text-4); }
+.m-status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.m-status-dot.voted { background: var(--green); }
+.m-status-dot.waiting { background: var(--amber); }
+.m-status-dot.spectating { background: var(--text-4); }
+
+/* Spectator toggle */
+.spectator-toggle-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.spectator-toggle-label { display: flex; flex-direction: column; gap: 2px; }
+.spectator-toggle-title { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.spectator-toggle-desc { font-size: 10px; color: var(--text-4); }
+
+.tog { position: relative; width: 38px; height: 22px; flex-shrink: 0; }
+.tog input { opacity: 0; width: 0; height: 0; position: absolute; }
+.tog-track { position: absolute; inset: 0; background: var(--bg-3); border: 1.5px solid var(--border-2); border-radius: 22px; cursor: pointer; transition: all .2s; }
+.tog input:checked + .tog-track { background: var(--accent); border-color: var(--accent); }
+.tog-thumb { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .2s; pointer-events: none; }
+.tog input:checked ~ .tog-thumb { transform: translateX(16px); }
+
+/* QR MODAL */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(26,20,16,.5);
+  backdrop-filter: blur(4px);
+  display: none; align-items: center; justify-content: center; z-index: 200;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-xl); padding: 32px 28px;
+  text-align: center; max-width: 300px; width: 90%;
+  box-shadow: var(--shadow-lg); animation: popIn .2s ease;
+}
+@keyframes popIn { from { opacity:0; transform: scale(.94); } to { opacity:1; transform:none; } }
+.modal h2 { font-size: 17px; font-weight: 700; color: var(--text-1); margin-bottom: 4px; }
+.modal-sub { font-size: 13px; color: var(--text-3); margin-bottom: 20px; }
+.qr-wrap { background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; display: inline-block; margin-bottom: 12px; }
+.qr-code-text { font-size: 20px; font-weight: 800; color: var(--accent); letter-spacing: .18em; margin-bottom: 20px; }
+.btn-modal-close {
+  width: 100%; padding: 10px;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; color: var(--text-2);
+  transition: all .15s;
+}
+.btn-modal-close:hover { border-color: var(--border-2); }
+
+/* util */
+.hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════ LOBBY ═══════════════════════ -->
+<div class="screen active" id="screen-lobby">
+  <nav class="lobby-nav">
+    <div class="logo-mark">🃏</div>
+    <span class="logo-text">Planning Poker</span>
+  </nav>
+
+  <div class="lobby-body">
+    <div class="lobby-hero">
+      <h1>Estimate <em>together,</em><br>ship faster.</h1>
+      <p>Lightweight planning poker for your team — no account, no setup.</p>
+    </div>
+
+    <div class="deck-picker">
+      <div class="section-label">Voting deck</div>
+      <div class="deck-grid" id="deck-options"></div>
+    </div>
+
+    <div class="lobby-cards">
+      <div class="lcard">
+        <div class="lcard-header">
+          <div class="lcard-title">Create a room</div>
+          <div class="lcard-desc">Start a session and invite your team with a code.</div>
+        </div>
+        <div class="field">
+          <label>Room name</label>
+          <input type="text" id="room-name" placeholder="e.g. Sprint 42" />
+        </div>
+        <div class="field">
+          <label>Your name</label>
+          <input type="text" id="your-name-create" placeholder="e.g. Ana" />
+        </div>
+        <button class="btn-primary" onclick="createRoom()">Create room →</button>
+      </div>
+
+      <div class="lcard">
+        <div class="lcard-header">
+          <div class="lcard-title">Join a room</div>
+          <div class="lcard-desc">Enter the code shared by your team lead.</div>
+        </div>
+        <div class="field">
+          <label>Room code</label>
+          <input type="text" id="room-code" placeholder="e.g. AB12C" style="text-transform:uppercase;letter-spacing:.1em" />
+        </div>
+        <div class="field">
+          <label>Your name</label>
+          <input type="text" id="your-name-join" placeholder="e.g. Carlos" />
+        </div>
+        <button class="btn-secondary" onclick="joinRoom()">Join room</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ ROOM ═══════════════════════ -->
+<div class="screen" id="screen-room">
+  <nav class="room-nav">
+    <div class="logo-mark">🃏</div>
+    <span class="logo-text">Planning Poker</span>
+    <div class="nav-sep"></div>
+    <span class="nav-room-name" id="nav-room-name"></span>
+    <span class="nav-deck-pill" id="nav-deck-pill"></span>
+    <span class="nav-code-pill" id="nav-code-pill"></span>
+    <button class="nav-share-btn" onclick="openInviteModal()" title="Invite teammates">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="3" r="1.5"/><circle cx="12" cy="13" r="1.5"/><circle cx="3" cy="8" r="1.5"/>
+        <line x1="10.6" y1="3.9" x2="4.4" y2="7.1"/><line x1="4.4" y1="8.9" x2="10.6" y2="12.1"/>
+      </svg>
+    </button>
+  </nav>
+
+  <div class="room-body">
+    <!-- MAIN -->
+    <main class="room-main">
+
+      <!-- Status bar -->
+      <div class="status-bar">
+        <div class="status-left">
+          <div class="status-dot" id="status-dot"></div>
+          <div>
+            <div class="status-text" id="status-text">Waiting for votes…</div>
+            <div class="status-sub" id="status-sub"></div>
+          </div>
+        </div>
+        <div class="action-row">
+          <button class="btn-reset" onclick="resetVotes()">↺ New round</button>
+          <button class="btn-reveal" id="reveal-btn" onclick="revealVotes()">Reveal votes</button>
+        </div>
+      </div>
+
+      <!-- Board -->
+      <div class="board">
+        <div class="board-label">Participants</div>
+        <div class="participants-grid" id="participants-grid"></div>
+      </div>
+
+      <!-- Stats (hidden until reveal) -->
+      <div class="stats-panel hidden" id="stats-panel">
+        <div class="stats-label">Results</div>
+        <div class="stats-grid">
+          <div class="stat-item"><div class="stat-val" id="s-avg">—</div><div class="stat-lbl">Average</div></div>
+          <div class="stats-divider"></div>
+          <div class="stat-item"><div class="stat-val" id="s-min">—</div><div class="stat-lbl">Lowest</div></div>
+          <div class="stats-divider"></div>
+          <div class="stat-item"><div class="stat-val" id="s-max">—</div><div class="stat-lbl">Highest</div></div>
+          <div class="stats-divider"></div>
+          <div class="stat-item"><div class="stat-val" id="s-agree">—</div><div class="stat-lbl">Agreement</div></div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- SIDEBAR -->
+    <aside class="room-sidebar">
+
+      <!-- Voting cards -->
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Your vote</div>
+        <div class="vote-panel" id="vote-panel">
+          <div class="cards-grid" id="cards-grid"></div>
+        </div>
+        <div class="spectating-banner" id="spectating-banner">
+          👁 You're spectating — your card won't appear on the board.
+        </div>
+      </div>
+
+      <!-- Members -->
+      <div class="sidebar-section" style="flex:1">
+        <div class="sidebar-heading">In this room</div>
+        <div class="members-list" id="members-list"></div>
+      </div>
+
+      <!-- Spectator toggle -->
+      <div class="spectator-toggle-row">
+        <div class="spectator-toggle-label">
+          <div class="spectator-toggle-title">Spectator mode</div>
+          <div class="spectator-toggle-desc">Watch without voting</div>
+        </div>
+        <label class="tog">
+          <input type="checkbox" id="spectator-toggle" onchange="toggleSpectator(this.checked)" />
+          <div class="tog-track"></div>
+          <div class="tog-thumb"></div>
+        </label>
+      </div>
+
+    </aside>
+  </div>
+</div>
+
+<!-- INVITE MODAL -->
+<div class="modal-backdrop" id="invite-backdrop" onclick="closeInviteModal(event)">
+  <div class="modal invite-modal">
+    <h2>Invite teammates</h2>
+    <div class="modal-sub" id="invite-modal-sub"></div>
+    <div class="qr-wrap">
+      <canvas id="qr-canvas" width="192" height="192"></canvas>
+    </div>
+    <div class="invite-link-row">
+      <span class="invite-link-text" id="invite-link-text"></span>
+      <button class="btn-copy-link" id="copy-btn" onclick="copyLink()">Copy</button>
+    </div>
+    <button class="btn-modal-close" onclick="closeInviteModal()">Done</button>
+  </div>
+</div>
+
+<script>
+/* ── DATA ── */
+const DECKS = [
+  { id:'fibonacci',    name:'Fibonacci',    desc:'Most popular', cards:['1','2','3','5','8','13','21','34','?','☕'], cols:3 },
+  { id:'modified',     name:'Modified',     desc:'With 0 & ½',   cards:['0','½','1','2','3','5','8','13','20','40','100','?','☕'], cols:3 },
+  { id:'tshirt',       name:'T-Shirt',      desc:'XS → XXL',     cards:['XS','S','M','L','XL','XXL','?','☕'], cols:2 },
+  { id:'powers2',      name:'Powers of 2',  desc:'1,2,4,8…',     cards:['1','2','4','8','16','32','64','?','☕'], cols:3 },
+  { id:'linear',       name:'1 – 10',       desc:'Simple scale',  cards:['1','2','3','4','5','6','7','8','9','10','?','☕'], cols:3 },
+  { id:'risk',         name:'Risk',         desc:'L/M/H/Crit',   cards:['Low','Med','High','Crit','?','☕'], cols:2 },
+];
+const AVATARS = ['🦊','🐻','🦁','🐼','🐯','🐸','🐨','🦄'];
+const COLORS  = ['#D97757','#7B68C8','#4A9E82','#C87B6A','#6A8FC8','#B87DB0'];
+
+let selectedDeck = 'fibonacci';
+let state = { revealed:false, myVote:null, spectating:false, deck:null, code:'', roomName:'', participants:[] };
+
+/* ── HELPERS ── */
+const $ = id => document.getElementById(id);
+const getDeck = id => DECKS.find(d=>d.id===id);
+function randCode() { return Math.random().toString(36).slice(2,7).toUpperCase(); }
+function pick(arr) { return arr[Math.floor(Math.random()*arr.length)]; }
+
+/* ── DECK PICKER ── */
+function renderDeckPicker() {
+  $('deck-options').innerHTML = DECKS.map(d => `
+    <div class="deck-chip ${d.id===selectedDeck?'active':''}" onclick="selectDeck('${d.id}')">
+      <div class="deck-chip-name">${d.name}</div>
+      <div class="deck-chip-desc">${d.desc}</div>
+    </div>`).join('');
+}
+function selectDeck(id) { selectedDeck=id; renderDeckPicker(); }
+renderDeckPicker();
+
+/* ── ROOM INIT ── */
+function createRoom() {
+  const rn = $('room-name').value.trim() || 'Sprint Session';
+  const me = $('your-name-create').value.trim() || 'You';
+  startRoom(rn, me, selectedDeck);
+}
+function joinRoom() {
+  const me = $('your-name-join').value.trim() || 'You';
+  startRoom('Team Room', me, selectedDeck);
+}
+
+function startRoom(roomName, myName, deckId) {
+  const code = randCode();
+  const deck = getDeck(deckId);
+  const simPool = deck.cards.filter(c=>c!=='☕'&&c!=='?');
+
+  state = {
+    revealed:false, myVote:null, spectating:false, deck, code, roomName,
+    participants: [
+      { name:myName,    isMe:true,  vote:null, color:COLORS[0], emoji:AVATARS[0] },
+      { name:'Alice M.',isMe:false, vote:null, color:COLORS[1], emoji:AVATARS[1] },
+      { name:'Bob K.',  isMe:false, vote:null, color:COLORS[2], emoji:AVATARS[2] },
+      { name:'Carol T.',isMe:false, vote:null, color:COLORS[3], emoji:AVATARS[3] },
+    ]
+  };
+
+  $('nav-room-name').textContent = roomName;
+  $('nav-deck-pill').textContent = deck.name;
+  $('nav-code-pill').textContent = code;
+  $('spectator-toggle').checked = false;
+  $('spectating-banner').classList.remove('visible');
+  $('vote-panel').classList.remove('spectating');
+  $('stats-panel').classList.add('hidden');
+  $('reveal-btn').disabled = false;
+  $('reveal-btn').classList.remove('hidden');
+
+  renderVoteCards();
+  renderBoard();
+  renderMembers();
+  updateStatus();
+
+  $('screen-lobby').classList.remove('active');
+  $('screen-room').classList.add('active');
+
+  // Simulate teammates voting
+  setTimeout(()=>{ state.participants[1].vote=pick(simPool); renderBoard(); renderMembers(); updateStatus(); }, 1700);
+  setTimeout(()=>{ state.participants[3].vote=pick(simPool); renderBoard(); renderMembers(); updateStatus(); }, 3100);
+}
+
+/* ── VOTE CARDS ── */
+function renderVoteCards() {
+  const deck = state.deck;
+  $('cards-grid').style.gridTemplateColumns = `repeat(${deck.cols}, 1fr)`;
+  $('cards-grid').innerHTML = deck.cards.map(c =>
+    `<div class="pcard ${state.myVote===c?'selected':''}" onclick="castVote('${c}')">${c}</div>`
+  ).join('');
+}
+
+function castVote(val) {
+  if (state.spectating) return;
+  state.myVote = val;
+  state.participants[0].vote = val;
+  renderVoteCards(); renderBoard(); renderMembers(); updateStatus();
+}
+
+/* ── BOARD ── */
+function renderBoard() {
+  const voters = state.participants.filter(p => !(p.isMe && state.spectating));
+  $('participants-grid').innerHTML = voters.map(p => {
+    let chipClass, chipContent;
+    if (state.revealed && p.vote) {
+      chipClass = 'shown'; chipContent = p.vote;
+    } else if (p.vote) {
+      chipClass = 'hidden'; chipContent = '✓';
+    } else {
+      chipClass = 'waiting'; chipContent = '—';
+    }
+    const cardClass = state.revealed && p.vote ? 'revealed' : p.vote ? 'has-vote' : '';
+    const ring = p.isMe ? `outline:3px solid ${p.color};outline-offset:2px;` : '';
+    return `
+      <div class="p-card ${cardClass}">
+        <div class="p-avatar" style="background:${p.color}20;${ring}">${p.emoji}</div>
+        <div class="p-name">${p.name}${p.isMe?'<span class="you-badge">you</span>':''}</div>
+        <div class="vote-chip ${chipClass}" style="${chipClass==='shown'?`font-size:${p.vote.length>2?'11px':'14px'}`:''}">
+          ${chipContent}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ── MEMBERS ── */
+function renderMembers() {
+  $('members-list').innerHTML = state.participants.map(p => {
+    const spec = p.isMe && state.spectating;
+    const dotClass = spec ? 'spectating' : p.vote ? 'voted' : 'waiting';
+    const badge = spec ? '👁 spectating' : p.vote ? '✓ voted' : 'waiting…';
+    return `
+      <div class="member-row ${p.isMe?'me':''}">
+        <div class="m-emoji">${p.emoji}</div>
+        <div class="m-info">
+          <div class="m-name">${p.name}${p.isMe?' (you)':''}</div>
+          <div class="m-badge">${badge}</div>
+        </div>
+        <div class="m-status-dot ${dotClass}"></div>
+      </div>`;
+  }).join('');
+}
+
+/* ── STATUS ── */
+function updateStatus() {
+  const voters = state.participants.filter(p=>!(p.isMe&&state.spectating));
+  const voted  = voters.filter(p=>p.vote).length;
+  const total  = voters.length;
+  const allIn  = voted === total;
+
+  if (state.revealed) {
+    $('status-dot').className = 'status-dot ready';
+    $('status-text').textContent = 'Votes revealed';
+    $('status-sub').textContent = `${voted} of ${total} voted`;
+  } else if (allIn) {
+    $('status-dot').className = 'status-dot ready';
+    $('status-text').textContent = 'Everyone has voted!';
+    $('status-sub').textContent = 'Ready to reveal';
+  } else {
+    $('status-dot').className = 'status-dot';
+    $('status-text').textContent = `Waiting for votes…`;
+    $('status-sub').textContent = `${voted} of ${total} voted`;
+  }
+}
+
+/* ── REVEAL ── */
+function revealVotes() {
+  state.revealed = true;
+  renderBoard(); updateStatus();
+  $('stats-panel').classList.remove('hidden');
+  $('reveal-btn').classList.add('hidden');
+
+  const nums = state.participants.filter(p=>p.vote&&!isNaN(p.vote)&&!(p.isMe&&state.spectating)).map(p=>+p.vote);
+  if (nums.length) {
+    const avg = nums.reduce((a,b)=>a+b,0)/nums.length;
+    $('s-avg').textContent = Number.isInteger(avg)?avg:avg.toFixed(1);
+    $('s-min').textContent = Math.min(...nums);
+    $('s-max').textContent = Math.max(...nums);
+    const spread = Math.max(...nums)-Math.min(...nums);
+    $('s-agree').textContent = nums.every(v=>v===nums[0])?'100%': Math.round(100-spread/Math.max(...nums)*100)+'%';
+  } else {
+    const all = state.participants.filter(p=>p.vote&&!(p.isMe&&state.spectating)).map(p=>p.vote);
+    const mode = all.sort((a,b)=>all.filter(v=>v===a).length-all.filter(v=>v===b).length).pop();
+    $('s-avg').textContent = mode||'—'; $('s-min').textContent='—'; $('s-max').textContent='—';
+    $('s-agree').textContent = all.every(v=>v===all[0])?'100%': Math.round(all.filter(v=>v===mode).length/all.length*100)+'%';
+  }
+}
+
+/* ── RESET ── */
+function resetVotes() {
+  state.revealed=false; state.myVote=null;
+  state.participants.forEach(p=>p.vote=null);
+  $('stats-panel').classList.add('hidden');
+  $('reveal-btn').classList.remove('hidden');
+  renderVoteCards(); renderBoard(); renderMembers(); updateStatus();
+}
+
+/* ── SPECTATOR ── */
+function toggleSpectator(on) {
+  state.spectating = on;
+  if (on) { state.myVote=null; state.participants[0].vote=null; }
+  $('vote-panel').classList.toggle('spectating', on);
+  $('spectating-banner').classList.toggle('visible', on);
+  renderVoteCards(); renderBoard(); renderMembers(); updateStatus();
+}
+
+/* ── INVITE MODAL ── */
+function openInviteModal() {
+  const url = `https://planningpoker.yourteam.com/r/${state.code}`;
+  $('invite-modal-sub').textContent = `${state.roomName} · ${state.code}`;
+  $('invite-link-text').textContent = url;
+  $('copy-btn').textContent = 'Copy';
+  $('copy-btn').classList.remove('success');
+  $('invite-backdrop').classList.add('open');
+  drawQR(state.code);
+}
+function closeInviteModal(e) {
+  if (!e || e.target === $('invite-backdrop')) $('invite-backdrop').classList.remove('open');
+}
+
+/* ── COPY LINK ── */
+function copyLink() {
+  const url = `https://planningpoker.yourteam.com/r/${state.code}`;
+  navigator.clipboard.writeText(url).catch(()=>{});
+  const btn = $('copy-btn');
+  btn.textContent = '✓ Copied!';
+  btn.classList.add('success');
+  setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('success'); }, 2200);
+}
+function drawQR(text) {
+  const canvas=$('qr-canvas'), ctx=canvas.getContext('2d');
+  const S=192, M=21, MOD=S/M;
+  ctx.clearRect(0,0,S,S); ctx.fillStyle='#fff'; ctx.fillRect(0,0,S,S);
+  let hash=0; for(let i=0;i<text.length;i++) hash=((hash<<5)-hash+text.charCodeAt(i))|0;
+  function bit(r,c){
+    if((r<7&&c<7)||(r<7&&c>13)||(r>13&&c<7)) return true;
+    if(r===7||c===7) return false;
+    if(r===6&&c>7&&c<13) return c%2===0;
+    if(c===6&&r>7&&r<13) return r%2===0;
+    const s=hash^(r*31+c*17)^(r*c*7); return((s^(s>>3)^(s>>7))&1)===1;
+  }
+  for(let r=0;r<M;r++) for(let c=0;c<M;c++){
+    ctx.fillStyle=bit(r,c)?'#1A1410':'#fff';
+    ctx.fillRect(Math.round(c*MOD),Math.round(r*MOD),Math.ceil(MOD),Math.ceil(MOD));
+  }
+  function finder(x,y){
+    ctx.fillStyle='#1A1410'; ctx.fillRect(x,y,7*MOD,7*MOD);
+    ctx.fillStyle='#fff';    ctx.fillRect(x+MOD,y+MOD,5*MOD,5*MOD);
+    ctx.fillStyle='#1A1410'; ctx.fillRect(x+2*MOD,y+2*MOD,3*MOD,3*MOD);
+  }
+  finder(0,0); finder((M-7)*MOD,0); finder(0,(M-7)*MOD);
+}
+</script>
+</body>
+</html>
